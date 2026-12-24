@@ -110,10 +110,17 @@ er wurde samt Dateimanager, Python-Abhängigkeit und FTP-Übertragung entfernt.
 
 | Reiter | Inhalt |
 |---|---|
+| Symbole | alle Symbole zum Durchsuchen (deutsch oder englisch), mit Vorschau; ein einzelnes Symbol als PNG in Wunschfarbe und -größe oder als SVG laden |
 | Einstellungen | die drei Archive mit Größe und Stand, Abruf starten („Fehlendes nachladen“ oder „Alles löschen und neu laden“ mit Bestätigungshaken), Einstellungen sichern und zurückspielen |
 | Einbindung in Loxone | was in den Archiven liegt, und was dieses Plugin in Loxone Config nicht tut |
 | Test | Selbstprüfung: Reiter und Formulare, Konfiguration und Zweitschrift, Abrufskript und Programme, Symbolzahl gegen die Liste, Ergebnis des letzten Laufs, Reste abgebrochener Abrufe, Archiv, Erreichbarkeit der Loxone-Seite |
 | Logdateien | die Protokolle des Plugins |
+
+Im Reiter Symbole entsteht das PNG im Browser aus den Dateien auf dem LoxBerry;
+die Seite von Loxone wird dafür nicht gefragt. Die Wetter- und die gemischten
+Symbole liest das Plugin direkt aus ihrem ZIP-Archiv. Fehlt PHP dafür die
+Erweiterung `zip`, bleiben diese beiden Sammlungen im Reiter weg, die Archive
+sind weiterhin da.
 
 Jedes Formular trägt ein Merkmal gegen fremde Absender; es wird aus einem
 Aktionstoken abgeleitet, das beim ersten Aufruf entsteht und neben dem

@@ -69,8 +69,8 @@ if ($li_wache !== '') {
 $li_post = isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST';
 
 /* ---------- 5. Reiterwahl ---------- */
-$li_reiter = array('tab-settings', 'tab-loxone', 'tab-test', 'tab-log');
-$li_tab = 'tab-settings';
+$li_reiter = array('tab-symbole', 'tab-settings', 'tab-loxone', 'tab-test', 'tab-log');
+$li_tab = 'tab-symbole';
 if (isset($_POST['activetab']) && in_array((string) $_POST['activetab'], $li_reiter, true)) {
     $li_tab = (string) $_POST['activetab'];
 } elseif (isset($_GET['form']) && in_array('tab-' . (string) $_GET['form'], $li_reiter, true)) {
@@ -86,6 +86,23 @@ if (!$li_post && isset($_GET['ajax']) && $_GET['ajax'] === 'status') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     echo json_encode(array('laeuft' => $li_laeuft ? 1 : 0, 'svg' => li_svg_zahl($li_laeuft)));
+    exit;
+}
+
+/* Ein Symbol der Zusatzsammlungen fuer den Reiter Symbole: sie liegen nur im
+   ZIP-Archiv. Liest nur; die CSP verhindert, dass eine SVG-Datei Skripte
+   ausfuehrt, wenn jemand sie einzeln oeffnet. */
+if (!$li_post && isset($_GET['ajax']) && $_GET['ajax'] === 'symbol') {
+    $li_s = li_symbol_lesen(isset($_GET['satz']) ? $_GET['satz'] : '', isset($_GET['name']) ? $_GET['name'] : '');
+    header('X-Content-Type-Options: nosniff');
+    if ($li_s === '') {
+        header('HTTP/1.1 404 Not Found');
+        exit;
+    }
+    header('Content-Type: image/svg+xml; charset=utf-8');
+    header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'");
+    header('Cache-Control: private, max-age=86400');
+    echo $li_s;
     exit;
 }
 
@@ -221,6 +238,7 @@ list($li_laeuft, $li_pid) = li_lauf();
 $li_archive = li_archive();
 $li_letzter = li_letzter_lauf();
 list($li_listenzahl, $li_probe_url) = li_symbolliste();
+$li_symbole = li_symbole();
 
 /* ---------- 7. Rahmen ---------- */
 if ($li_rahmen) {
@@ -229,76 +247,7 @@ if ($li_rahmen) {
     LBWeb::lbheader(plugin_kopftitel($li_titel, __DIR__), 'https://wiki.loxberry.de/plugins/loxoneicons/start', 'help.html');
 }
 ?>
-<style>
-/* Hausstandard: eigener Behaelter, kein Schattenwurf, Reiter im Fluss */
-.sm-wrap { max-width: 980px; margin: 0 auto; font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; color: #333; }
-.sm-wrap, .sm-wrap *, .sm-tabs, .sm-tabs * { text-shadow: none !important; }
-.sm-wrap h2 { color: #6dac20; margin: 24px 0 10px; font-size: 1.15em; border-bottom: 2px solid #e0e0e0; padding-bottom: 6px; }
-.sm-wrap h3 { color: #4f7d17; font-size: 1.0em; font-weight: 700; margin: 16px 0 2px; }
-.sm-tabs { display: flex; gap: 4px; margin: 14px 0 0; border-bottom: 2px solid #6dac20; flex-wrap: wrap; }
-.sm-tab { background: #eee; border: 1px solid #ccc; border-bottom: 0; border-radius: 8px 8px 0 0;
-          padding: 9px 18px; font-size: 0.95em; color: #444 !important; text-decoration: none; display: inline-block; }
-.sm-tab.sm-active { background: #6dac20; color: #fff !important; border-color: #6dac20; font-weight: 600; }
-.sm-feld { margin: 14px 0; }
-.sm-feld > label { display: block; font-weight: 600; font-size: 0.9em; color: #555; margin: 0 0 4px; }
-.sm-feld .ui-input-text, .sm-feld .ui-select, .sm-feld .ui-textinput { max-width: 520px; }
-.sm-feld .ui-input-text input, .sm-feld .ui-input-text textarea { font-size: 0.95em; }
-.sm-hilfe { font-size: 0.85em; color: #555; margin: 4px 0 0; max-width: 640px; }
-.sm-step { border: 1px solid #ddd; border-left: 4px solid #6dac20; background: #fafafa;
-    border-radius: 6px; padding: 12px 14px; margin: 12px 0; font-size: 0.92em; line-height: 1.5; }
-.sm-tbl { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 0.9em; }
-.sm-tbl th, .sm-tbl td { border: 1px solid #ccc; padding: 5px 7px; text-align: left; vertical-align: top; }
-.sm-tbl th { background: #eef3e6; font-weight: 600; }
-.sm-mono { font-family: Consolas, "Courier New", monospace; background: #f0f0f0;
-    padding: 1px 4px; border-radius: 3px; font-size: 0.94em; word-break: break-all; }
-.sm-pre { background: #f4f4f4; border: 1px solid #ccc; padding: 10px; font-size: 0.85em;
-    overflow: auto; margin: 8px 0; }
-.sm-knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; align-items: stretch; }
-.sm-knopfreihe form { margin: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn {
-    flex: 0 0 auto; min-width: 250px; text-align: center; display: inline-flex;
-    align-items: center; justify-content: center; line-height: 1.25;
-    padding: 10px 14px !important; border-radius: 6px !important;
-    color: #fff !important; text-decoration: none !important; font-size: 0.92em;
-    border: 0 !important; cursor: pointer; font-weight: 600 !important;
-    text-shadow: none !important; box-shadow: none !important;
-    opacity: 1 !important; margin: 0 !important; width: auto !important; }
-.sm-kacheln { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
-.sm-kachel { border: 1px solid #ddd; border-radius: 10px; padding: 10px 14px; min-width: 130px; }
-.sm-kachel b { display: block; font-size: 1.35em; color: #33691e; }
-.sm-legende { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 2px; font-size: 0.86em; color: #555; }
-.sm-legende span { display: inline-flex; align-items: center; gap: 6px; }
-.sm-punkt { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
-.sm-wrap .sm-btn.sm-b-lesen   { background: #6dac20 !important; }
-.sm-wrap .sm-btn.sm-b-technik { background: #546e7a !important; }
-.sm-wrap .sm-btn.sm-b-aktion  { background: #e0620d !important; }
-.sm-wrap .sm-btn.sm-b-lesen:hover,   .sm-wrap .sm-btn.sm-b-lesen:focus   { background: #5c9219 !important; color: #fff !important; }
-.sm-wrap .sm-btn.sm-b-technik:hover, .sm-wrap .sm-btn.sm-b-technik:focus { background: #435962 !important; color: #fff !important; }
-.sm-wrap .sm-btn.sm-b-aktion:hover,  .sm-wrap .sm-btn.sm-b-aktion:focus  { background: #b84f0a !important; color: #fff !important; }
-.sm-punkt.sm-b-lesen   { background: #6dac20; }
-.sm-punkt.sm-b-technik { background: #546e7a; }
-.sm-punkt.sm-b-aktion  { background: #e0620d; }
-.sm-seite { display: none; padding-top: 4px; }
-.sm-seite.sm-active { display: block; }
-.sm-hinweis { border: 1px solid #cfe3b0; background: #f2f8ea; border-radius: 6px;
-    padding: 10px 12px; margin: 12px 0; font-size: 0.9em; }
-.sm-warnung { border: 1px solid #f0c9a0; background: #fdf4ec; border-radius: 6px;
-    padding: 10px 12px; margin: 12px 0; font-size: 0.9em; }
-.sm-an  { color: #1a7f1a; font-weight: 700; }
-.sm-aus { color: #b00000; font-weight: 700; }
-.sm-breit { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
-.sm-breit .sm-tbl { margin: 0; min-width: 760px; }
-.sm-wrap select {
-    appearance: none; -webkit-appearance: none; -moz-appearance: none;
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%234f7d17' stroke-width='2'/%3E%3C/svg%3E");
-    background-repeat: no-repeat; background-position: right 10px center;
-    padding-right: 32px; cursor: pointer; }
-.sm-tbl select { padding-right: 28px; background-position: right 7px center; }
-.sm-grau { color: #777; }
-/* Ergaenzung (X-2): ein beanstandetes Feld nach der Umleitung. */
-.sm-wrap input.sm-beanstandet { border: 2px solid #b00000 !important; background: #fff4f4;
-    outline: 2px solid #b00000; outline-offset: 1px; }
-</style>
+<link rel="stylesheet" href="li.css?v=<?= (int) @filemtime(__DIR__ . '/li.css') ?>">
 
 <div class="sm-wrap">
 
@@ -315,19 +264,20 @@ li_lade_melden($li_lade); ?>
    wo bis 2.0.12 drei Kacheln standen. Die Kennungen li-svg und li-lauf
    beschreibt die Fortschrittsanzeige unten. Nur Werte, die oben schon
    gelesen sind - kein Abruf bei Loxone. */ ?>
-<table class="sm-tbl" style="max-width:620px">
-<tr><th><?= li_e(li_t('EINST.KOPF_EIGENSCHAFT')) ?></th><th><?= li_e(li_t('EINST.KOPF_WERT')) ?></th></tr>
-<tr><td><?= li_e(li_t('EINST.KOPF_DIENST')) ?></td>
-    <td><?= li_e(li_t('EINST.KOPF_OHNE_DIENST')) ?></td></tr>
-<tr><td><?= li_e(li_t('EINST.KACHEL_LAUF')) ?></td>
-    <td><span id="li-lauf"><?= $li_laeuft ? li_e(li_t('EINST.LAEUFT')) : li_e(li_t('EINST.RUHT')) ?></span><?= $li_laeuft ? ' (PID ' . (int) $li_pid . ')' : '' ?></td></tr>
-<tr><td><?= li_e(sprintf(li_t('EINST.KACHEL_SVG'), $li_listenzahl * 2)) ?></td>
-    <td><span id="li-svg"><?= (int) li_svg_zahl($li_laeuft) ?></span></td></tr>
-<tr><td><?= li_e(li_t('EINST.KACHEL_LETZTER')) ?></td>
-    <td><?= $li_letzter === null ? '&mdash;' : li_e(date('Y-m-d H:i', (int) $li_letzter['ende'])) ?></td></tr>
-</table>
+<dl class="li-stand">
+<div><dt><?= li_e(sprintf(li_t('EINST.KACHEL_SVG'), $li_listenzahl * 2)) ?></dt>
+    <dd id="li-svg"><?= (int) li_svg_zahl($li_laeuft) ?></dd></div>
+<div><dt><?= li_e(li_t('EINST.KACHEL_LAUF')) ?></dt>
+    <dd><span id="li-lauf"><?= $li_laeuft ? li_e(li_t('EINST.LAEUFT')) : li_e(li_t('EINST.RUHT')) ?></span><?= $li_laeuft ? ' <small>(PID ' . (int) $li_pid . ')</small>' : '' ?></dd></div>
+<div><dt><?= li_e(li_t('EINST.KACHEL_LETZTER')) ?></dt>
+    <dd><?= $li_letzter === null ? '&ndash;' : li_e(date('Y-m-d H:i', (int) $li_letzter['ende'])) ?></dd></div>
+<div class="li-breit"><dt><?= li_e(li_t('EINST.KOPF_DIENST')) ?></dt>
+    <dd class="li-klein"><?= li_e(li_t('EINST.KOPF_OHNE_DIENST')) ?></dd></div>
+</dl>
 
 <div class="sm-tabs">
+	<a class="sm-tab<?= $li_tab === 'tab-symbole' ? ' sm-active' : '' ?>" data-ziel="tab-symbole"
+	   href="index.php?form=symbole"><?= li_e(li_t('REITER.SYMBOLE')) ?></a>
 	<a class="sm-tab<?= $li_tab === 'tab-settings' ? ' sm-active' : '' ?>" data-ziel="tab-settings"
 	   href="index.php?form=settings"><?= li_e(li_t('REITER.EINSTELLUNGEN')) ?></a>
 	<a class="sm-tab<?= $li_tab === 'tab-loxone' ? ' sm-active' : '' ?>" data-ziel="tab-loxone"
@@ -336,6 +286,70 @@ li_lade_melden($li_lade); ?>
 	   href="index.php?form=test"><?= li_e(li_t('REITER.TEST')) ?></a>
 	<a class="sm-tab<?= $li_tab === 'tab-log' ? ' sm-active' : '' ?>" data-ziel="tab-log"
 	   href="index.php?form=log"><?= li_e(li_t('REITER.LOG')) ?></a>
+</div>
+
+<!-- ================= Symbole ================= -->
+<div class="sm-seite<?= $li_tab === 'tab-symbole' ? ' sm-active' : '' ?>" id="tab-symbole">
+<?php if (!$li_symbole['loxone']) { ?>
+<div class="sm-step li-fehlt"><p><?= li_e(li_t($li_laeuft || $li_gestartet ? 'GAL.KOMMEN' : 'GAL.FEHLEN')) ?></p>
+	<form action="index.php" method="post">
+		<?php echo li_fmt(); ?>
+		<input data-role="none" type="hidden" name="activetab" value="tab-symbole">
+		<button data-role="none" class="sm-btn sm-b-lesen" type="submit" name="nachladen" value="1"<?= $li_laeuft || $li_gestartet ? ' disabled' : '' ?>><?= li_e(li_t('GAL.HOLEN')) ?></button>
+	</form>
+</div>
+<?php } ?>
+<div class="li-galerie" id="li-galerie" data-symbole="<?= li_e(json_encode(array('loxone' => (object) $li_symbole['loxone']) + $li_symbole)) ?>"
+	data-texte="<?= li_e(json_encode(array('alle' => li_t('GAL.ALLE'), 'treffer' => li_t('GAL.TREFFER'), 'fehler' => li_t('GAL.FEHLER')))) ?>">
+	<div class="li-liste">
+		<div class="li-leiste">
+			<input data-role="none" type="search" id="li-g-suche" class="li-suche" placeholder="<?= li_e(li_t('GAL.SUCHE')) ?>" aria-label="<?= li_e(li_t('GAL.SUCHE')) ?>" autocomplete="off">
+			<div class="li-wahl" role="group" aria-label="<?= li_e(li_t('GAL.SAMMLUNG')) ?>">
+<?php foreach (array('loxone', 'wetter', 'gemischt') as $li_s) { if ($li_symbole[$li_s]) { ?>
+				<button data-role="none" type="button" data-satz="<?= $li_s ?>"><?= li_e(li_t('GAL.S_' . strtoupper($li_s))) ?></button>
+<?php } } ?>
+			</div>
+			<div class="li-wahl" role="group" id="li-g-art" aria-label="<?= li_e(li_t('GAL.ART')) ?>">
+				<button data-role="none" type="button" data-art="filled"><?= li_e(li_t('GAL.GEFUELLT')) ?></button>
+				<button data-role="none" type="button" data-art="outlined"><?= li_e(li_t('GAL.UMRISSEN')) ?></button>
+			</div>
+		</div>
+		<p class="li-zahl"><span id="li-g-zahl" aria-live="polite"></span>
+<?php foreach (array('loxone', 'wetter', 'gemischt') as $li_i => $li_s) { if ($li_archive[$li_i]['da']) { ?>
+			<a data-zip="<?= $li_s ?>" href="<?= li_e($li_archive[$li_i]['url']) ?>" download hidden><?= li_e(sprintf(li_t('GAL.ZIP'), li_groesse($li_archive[$li_i]['groesse']))) ?></a>
+<?php } } ?>
+		</p>
+		<div class="li-netz" id="li-g-netz"></div>
+		<p class="li-nichts" id="li-g-nichts" hidden><?= li_e(li_t('GAL.NICHTS')) ?></p>
+		<noscript><p><?= li_e(li_t('GAL.OHNE_JS')) ?></p></noscript>
+	</div>
+	<div class="li-seite">
+		<div class="li-glas" id="li-g-glas">
+			<i></i><i></i><i></i><i></i>
+			<div id="li-g-bild"></div>
+			<p id="li-g-leer"><?= li_e(li_t('GAL.LEER')) ?></p>
+		</div>
+		<div id="li-g-wahl" hidden>
+			<div class="li-kopf"><h2 id="li-g-name"></h2>
+				<button data-role="none" type="button" id="li-g-zu" class="li-zu" aria-label="<?= li_e(li_t('GAL.SCHLIESSEN')) ?>">&times;</button></div>
+			<div class="li-farben" role="group" aria-label="<?= li_e(li_t('GAL.FARBE')) ?>">
+				<button data-role="none" type="button" id="li-g-bunt" data-farbe="bunt" title="<?= li_e(li_t('GAL.F_ORIGINAL')) ?>" aria-label="<?= li_e(li_t('GAL.F_ORIGINAL')) ?>"></button>
+				<button data-role="none" type="button" data-farbe="#ffffff" style="background:#ffffff" title="<?= li_e(li_t('GAL.F_WEISS')) ?>" aria-label="<?= li_e(li_t('GAL.F_WEISS')) ?>"></button>
+				<button data-role="none" type="button" data-farbe="#69c350" style="background:#69c350" title="<?= li_e(li_t('GAL.F_GRUEN')) ?>" aria-label="<?= li_e(li_t('GAL.F_GRUEN')) ?>"></button>
+				<button data-role="none" type="button" data-farbe="#000000" style="background:#000000" title="<?= li_e(li_t('GAL.F_SCHWARZ')) ?>" aria-label="<?= li_e(li_t('GAL.F_SCHWARZ')) ?>"></button>
+				<label><input data-role="none" type="color" id="li-g-eigene" value="#ff9500" aria-label="<?= li_e(li_t('GAL.F_EIGENE')) ?>"> <?= li_e(li_t('GAL.F_EIGENE')) ?></label>
+			</div>
+			<div class="li-laden">
+				<label><?= li_e(li_t('GAL.GROESSE')) ?>
+					<select data-role="none" id="li-g-groesse"><option value="48">48 px</option><option value="96" selected>96 px</option><option value="256">256 px</option><option value="512">512 px</option></select></label>
+				<button data-role="none" type="button" id="li-g-png" class="sm-btn sm-b-lesen"><?= li_e(li_t('GAL.PNG')) ?></button>
+				<a data-role="none" id="li-g-svg" class="sm-btn li-ruhig" href="#" download><?= li_e(li_t('GAL.SVG')) ?></a>
+			</div>
+			<p class="sm-hilfe"><?= li_e(li_t('GAL.HINWEIS')) ?></p>
+			<p class="li-meldung" id="li-g-meldung" role="status"></p>
+		</div>
+	</div>
+</div>
 </div>
 
 <!-- ================= Einstellungen ================= -->
@@ -350,13 +364,13 @@ li_lade_melden($li_lade); ?>
 <h2><?= li_e(li_t('EINST.H_ARCHIVE')) ?></h2>
 <div class="sm-step"><?= li_t('EINST.WAS') ?></div>
 
-<table class="sm-tbl">
+<table class="sm-tbl li-archive">
 	<tr><th><?= li_e(li_t('EINST.SP_ARCHIV')) ?></th><th><?= li_e(li_t('EINST.SP_GROESSE')) ?></th><th><?= li_e(li_t('EINST.SP_STAND')) ?></th><th></th></tr>
 <?php foreach ($li_archive as $li_a) { ?>
 	<tr>
 		<td><?= li_e(li_t($li_a['name'])) ?></td>
 <?php if ($li_a['da']) { ?>
-		<td><?= li_e(number_format($li_a['groesse'] / 1048576, 1, ',', '.')) ?> MB</td>
+		<td><?= li_e(li_groesse($li_a['groesse'])) ?></td>
 		<td><?= li_e(date('Y-m-d H:i', $li_a['zeit'])) ?></td>
 		<td><a data-role="none" class="sm-btn sm-b-lesen" href="<?= li_e($li_a['url']) ?>" download><?= li_e(li_t('EINST.K_HERUNTERLADEN')) ?></a></td>
 <?php } else { ?>
@@ -603,7 +617,9 @@ if ($li_rahmen && method_exists('LBWeb', 'loglist_html')) {
 <script>
 (function () {
 	var reiter = document.querySelectorAll('.sm-tab');
+	var offen = '';
 	function zeige(id) {
+		offen = id;
 		reiter.forEach(function (r) { r.classList.toggle('sm-active', r.dataset.ziel === id); });
 		document.querySelectorAll('.sm-seite').forEach(function (s) { s.classList.toggle('sm-active', s.id === id); });
 		document.querySelectorAll('input[name="activetab"]').forEach(function (f) { f.value = id; });
@@ -634,7 +650,7 @@ if ($li_rahmen && method_exists('LBWeb', 'loglist_html')) {
 			document.getElementById('li-svg').textContent = d.svg;
 			document.getElementById('li-lauf').textContent = d.laeuft ? t_laeuft : t_ruht;
 			if (d.laeuft) { gesehen = true; setTimeout(frage, 3000); return; }
-			if (gesehen || versuche >= 5) { location.href = 'index.php?form=settings'; return; }
+			if (gesehen || versuche >= 5) { location.href = 'index.php?form=' + offen.replace('tab-', ''); return; }
 			setTimeout(frage, 3000);
 		};
 		x.onerror = function () { setTimeout(frage, 5000); };
@@ -643,6 +659,7 @@ if ($li_rahmen && method_exists('LBWeb', 'loglist_html')) {
 	if (aktiv) { setTimeout(frage, 3000); }
 })();
 </script>
+<script src="symbole.js?v=<?= (int) @filemtime(__DIR__ . '/symbole.js') ?>"></script>
 <?php
 if ($li_rahmen) {
     LBWeb::lbfooter();

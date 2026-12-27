@@ -10,6 +10,12 @@ LoxoneIcons NG ist eine eigenständig weitergeführte Abspaltung von
 und Verhalten vom Original abweichen. Die interne Kennung bleibt `loxoneicons`
 — bestehende Installationen werden wie bisher aktualisiert.
 
+## Neu in 2.0.23
+
+- **Neu – Zustand im Healthcheck des LoxBerry:** Das Plugin meldet dem LoxBerry selbst, ob es arbeitet. Geprüft wird: ob die Symbolarchive vorhanden und lesbar sind, ob sie sich herunterladen lassen und ob zu jedem Symbol ein PNG-Bild da ist. Zu sehen ist das in LoxBerry unter *Healthcheck*.
+- **Eine geleerte Einstellungsdatei kommt zurück:** Ist sie nach einem Stromausfall leer oder beschädigt, holt das Öffnen der Seite sie unverändert aus der Zweitschrift zurück. Bisher legte das Plugin bei einer geleerten Datei ein neues Aktionstoken an und überschrieb damit auch die Zweitschrift.
+- Wird eine abgebrochene Aktualisierung wiederholt, etwa nach einem Stromausfall, kommen Einstellungen und Daten auf den Stand davor zurück.
+
 ## Neu in 2.0.22
 
 - Der Reiter „Symbole“ liest das Verzeichnis der Loxone-Symbole in einem Zug statt Datei für Datei; Anzeige und Reihenfolge bleiben gleich.

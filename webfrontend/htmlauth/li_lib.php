@@ -19,6 +19,7 @@
  * Liegt neben dieser Datei und schuetzt sich gegen doppeltes Laden. */
 require_once __DIR__ . '/sicherung.php';
 require_once __DIR__ . '/schaubild.php';
+require_once __DIR__ . '/gesund.php';
 
 /* ------------------------------------------------------------------ */
 /* Pfade                                                               */
@@ -27,8 +28,9 @@ require_once __DIR__ . '/schaubild.php';
 /**
  * Die Pfade des Plugins.
  *
- * Reihenfolge der Quellen: die Konstanten aus loxberry_system.php, die
- * Umgebung, zuletzt die Lage dieser Datei. Installiert liegt sie unter
+ * Reihenfolge der Quellen: die Konstanten aus loxberry_system.php, fuer
+ * Wurzel und Ordner auch die Umgebung (LBPDATA und die uebrigen nennen dort
+ * den Ordner aller Plugins), zuletzt die Lage dieser Datei. Installiert liegt sie unter
  * <home>/webfrontend/htmlauth/plugins/<ordner>/ - vier Stufen bis <home>.
  * Im ausgepackten Archiv liegt sie unter <plugin>/webfrontend/htmlauth/.
  * Welche Lage vorliegt, entscheidet ein Blick auf data/plugins; ohne diese
@@ -44,14 +46,14 @@ function li_paths($neu = false)
     if ($p !== null && !$neu) {
         return $p;
     }
-    $quelle = function ($konstante, $umgebung) {
+    $quelle = function ($konstante, $umgebung = '') {
         if (defined($konstante)) {
             $w = (string) constant($konstante);
             if ($w !== '') {
                 return rtrim($w, '/\\');
             }
         }
-        $w = getenv($umgebung);
+        $w = $umgebung === '' ? false : getenv($umgebung);
         return ($w === false || $w === '') ? '' : rtrim($w, '/\\');
     };
 
@@ -76,11 +78,11 @@ function li_paths($neu = false)
     $archiv = dirname(dirname(__DIR__));     // <plugin>/webfrontend/htmlauth -> <plugin>
     $p = array('home' => $home, 'plugin' => $ordner);
     if ($home !== '') {
-        $p['config']    = $quelle('LBPCONFIGDIR', 'LBPCONFIG');
-        $p['data']      = $quelle('LBPDATADIR', 'LBPDATA');
-        $p['log']       = $quelle('LBPLOGDIR', 'LBPLOG');
-        $p['bin']       = $quelle('LBPBINDIR', 'LBPBIN');
-        $p['templates'] = $quelle('LBPTEMPLATEDIR', 'LBPTEMPL');
+        $p['config']    = $quelle('LBPCONFIGDIR');
+        $p['data']      = $quelle('LBPDATADIR');
+        $p['log']       = $quelle('LBPLOGDIR');
+        $p['bin']       = $quelle('LBPBINDIR');
+        $p['templates'] = $quelle('LBPTEMPLATEDIR');
         $vorgabe = array(
             'config'    => $home . '/config/plugins/' . $ordner,
             'data'      => $home . '/data/plugins/' . $ordner,
@@ -120,6 +122,7 @@ function li_paths($neu = false)
 
 function li_sprache()
 {
+    if (getenv('LBLANG')) { return getenv('LBLANG') === 'en' ? 'en' : 'de'; }
     $p = li_paths();
     if ($p['home'] !== '') {
         $g = $p['home'] . '/config/system/general.json';
@@ -296,6 +299,53 @@ function li_json_lesen($datei)
     return is_array($d) ? $d : null;
 }
 
+/** Traegt ein gelesener Stand ein gueltiges Aktionstoken? Dieselbe Regel wie li_zweit_brauchbar() in postinstall.sh. */
+function li_traegt_token($d)
+{
+    return is_array($d) && isset($d['aktionstoken']) && is_string($d['aktionstoken'])
+        && preg_match('/^[0-9a-f]{32,128}\z/', $d['aktionstoken']) === 1;
+}
+
+/**
+ * Fehlt die Konfiguration, ist sie leer, beschaedigt oder ohne den Schluessel aktionstoken, kommt die Zweitschrift
+ * Byte fuer Byte zurueck; ein nicht leerer Stand bleibt als .kaputt.<zeit> liegen.
+ * Rueckgabe: '' (nichts zu tun oder keine brauchbare Zweitschrift), 'zweitschrift', 'fehler'.
+ */
+function li_config_heilen()
+{
+    $p = li_paths();
+    if ($p['cfgdatei'] === '') { return ''; }
+    clearstatcache(true, $p['cfgdatei']);
+    $da = is_file($p['cfgdatei']);
+    $roh = $da ? @file_get_contents($p['cfgdatei']) : '';
+    $d = trim((string) $roh, " \t\r\n") === '' ? array() : json_decode($roh, true);
+    if ((is_array($d) && array_key_exists('aktionstoken', $d)) || !li_traegt_token(li_json_lesen($p['zweitschrift']))) {
+        return '';
+    }
+    if ($roh === false) { return 'fehler'; }                // keine Leserechte
+    $inhalt = @file_get_contents($p['zweitschrift']);
+    if (!is_dir($p['config'])) { @mkdir($p['config'], 0775, true); }
+    $tmp = $inhalt === false ? false : li_neben_schreiben($p['cfgdatei'], $inhalt);
+    if ($tmp === false) { return 'fehler'; }
+    $weg = '';
+    if ($d !== array()) {
+        $weg = $p['cfgdatei'] . '.kaputt.' . date('Ymd_His');
+        $alt = li_neben_schreiben($weg, $roh);
+        if ($alt === false || !@rename($alt, $weg)) {
+            @unlink($tmp);
+            return 'fehler';
+        }
+    }
+    if (!@rename($tmp, $p['cfgdatei'])) {
+        @unlink($tmp);
+        return 'fehler';
+    }
+    li_schreibfehler_vorbei();
+    li_log('Konfiguration ' . (!$da ? 'fehlte' : ($weg === '' ? 'war leer' : 'war beschaedigt (beiseitegelegt als ' . basename($weg) . ')'))
+        . ' - aus der Zweitschrift zurueckgeholt.');
+    return 'zweitschrift';
+}
+
 /**
  * Konfiguration lesen, vervollstaendigen, bei Bedarf aus der Zweitschrift
  * heilen und das Aktionstoken einmal erzeugen.
@@ -306,7 +356,7 @@ function li_json_lesen($datei)
  * kommt beim ersten Seitenaufruf zurueck.
  *
  * Geheilt wird nach INHALT: nur eine Zweitschrift, die das Token in gueltiger
- * Form traegt, wird zurueckgestellt - einmal, mit Protokollzeile.
+ * Form traegt, wird zurueckgestellt - einmal, mit Protokollzeile (li_config_heilen()).
  */
 function li_config()
 {
@@ -317,33 +367,35 @@ function li_config()
         return $vorg;
     }
     static $schreibfehler_gemeldet = false;
+    $heilung = li_config_heilen();
+    if ($heilung === 'fehler') {
+        li_config_zustand('nicht_schreibbar');
+        if (!$schreibfehler_gemeldet) {
+            $schreibfehler_gemeldet = true;
+            li_schreibfehler_melden($p['cfgdatei']);
+        }
+        return li_json_lesen($p['zweitschrift']) + $vorg;
+    }
+    if ($heilung !== '') {
+        li_config_zustand($heilung);
+    }
     $roh_da = is_file($p['cfgdatei']);
     $d = li_json_lesen($p['cfgdatei']);
     $zustand = 'ok';
     if ($d === null) {
-        $zweit = li_json_lesen($p['zweitschrift']);
-        if (is_array($zweit) && isset($zweit['aktionstoken'])
-            && is_string($zweit['aktionstoken'])
-            && preg_match('/^[0-9a-f]{32,128}\z/', $zweit['aktionstoken']) === 1) {
-            $d = $zweit;
-            $zustand = 'zweitschrift';
-            li_log('Konfiguration ' . ($roh_da ? 'unlesbar' : 'fehlte')
-                   . ' - aus der Zweitschrift zurueckgestellt.');
-        } else {
-            $d = array();
-            $zustand = $roh_da ? 'kaputt' : 'neu';
-            /* U5/I3 (Pruefung 29.09.2026): eine Zweitschrift, die da ist, aber
-               nichts taugt (gekuerzt), wurde bis 2.0.10 still ueberschrieben,
-               und der Tokenverlust hiess im Reiter Test "neu angelegt". Sie
-               wird wie eine kaputte Konfiguration beiseitegelegt. */
-            if ($p['zweitschrift'] !== '' && is_file($p['zweitschrift'])) {
-                $weg = $p['zweitschrift'] . '.kaputt.' . date('Ymd_His');
-                li_log(@rename($p['zweitschrift'], $weg)
-                    ? 'Zweitschrift unbrauchbar - beiseitegelegt als ' . basename($weg) . '.'
-                    : 'Zweitschrift unbrauchbar - liess sich nicht beiseitelegen.');
-                if ($zustand === 'neu') {
-                    $zustand = 'zweitschrift_kaputt';
-                }
+        $d = array();
+        $zustand = $roh_da ? 'kaputt' : 'neu';
+        /* U5/I3 (Pruefung 29.09.2026): eine Zweitschrift, die da ist, aber
+           nichts taugt (gekuerzt), wurde bis 2.0.10 still ueberschrieben,
+           und der Tokenverlust hiess im Reiter Test "neu angelegt". Sie
+           wird wie eine kaputte Konfiguration beiseitegelegt. */
+        if ($p['zweitschrift'] !== '' && is_file($p['zweitschrift'])) {
+            $weg = $p['zweitschrift'] . '.kaputt.' . date('Ymd_His');
+            li_log(@rename($p['zweitschrift'], $weg)
+                ? 'Zweitschrift unbrauchbar - beiseitegelegt als ' . basename($weg) . '.'
+                : 'Zweitschrift unbrauchbar - liess sich nicht beiseitelegen.');
+            if ($zustand === 'neu') {
+                $zustand = 'zweitschrift_kaputt';
             }
         }
     }
@@ -1107,6 +1159,40 @@ function li_reste()
         }
     }
     return $n;
+}
+
+/** Ist das Archiv vollstaendig? Gemessen am Schlusssatz des ZIP-Formats, ohne die Erweiterung ZipArchive. */
+function li_archiv_lesbar($pfad)
+{
+    $ab = max(0, (int) @filesize($pfad) - 65557);
+    $s = (string) @file_get_contents($pfad, false, null, $ab);
+    $i = strrpos($s, "PK\x05\x06");
+    if ($i === false || strlen($s) < $i + 22) { return false; }
+    $e = unpack('vzahl/Vgroesse/Vort', substr($s, $i + 10, 10));
+    return $e['zahl'] > 0 && $e['ort'] + $e['groesse'] === $ab + $i;
+}
+
+/** Fakten fuer den Healthcheck (gesund.php). Liest nur; einen Takt gibt es nicht, geurteilt wird ueber die drei Archive. */
+function li_gesund_lage()
+{
+    $p = li_paths();
+    list($laeuft) = li_lauf();
+    $archive = li_archive();
+    $defekt = array();
+    foreach (array('GAL.S_LOXONE', 'GAL.S_WETTER', 'GAL.S_GEMISCHT') as $i => $name) {
+        if ($i === 0 && ($laeuft || !$archive[0]['da'])) { continue; }
+        if (!$archive[$i]['da'] || !li_archiv_lesbar($p['data'] . '/' . $archive[$i]['datei'])) { $defekt[] = li_t($name); }
+    }
+    $b = array();
+    if ($defekt) { $b[] = array(count($defekt) === 3 ? 3 : 4, sprintf(li_t('GESUND.DEFEKT'), gesund_aufzaehlung($defekt))); }
+    if (is_file($p['cfgdatei']) && !is_dir(__DIR__ . '/files')) { $b[] = array(3, li_t('GESUND.VERWEIS')); }
+    if (!$laeuft) {
+        list(, $ohne) = li_png_lage();
+        if ($ohne > 0) { $b[] = array(4, sprintf(li_t('GESUND.PNG'), $ohne)); }
+        if (!$archive[0]['da']) { $b[] = array(6, li_t('GAL.FEHLEN')); }
+    }
+    return array('bereit' => true, 'befunde' => $b, 'gut' => gesund_gut('', -1, $laeuft ? li_t('GAL.KOMMEN') : li_t('GESUND.BEREIT')),
+        'mqtt' => '', 'haken' => null);
 }
 
 /** Ein Programm im Suchpfad finden - ohne einen Prozess zu starten. */

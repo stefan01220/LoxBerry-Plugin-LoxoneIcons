@@ -10,6 +10,10 @@ LoxoneIcons NG ist eine eigenständig weitergeführte Abspaltung von
 und Verhalten vom Original abweichen. Die interne Kennung bleibt `loxoneicons`
 — bestehende Installationen werden wie bisher aktualisiert.
 
+## Neu in 2.0.24
+
+- **Healthcheck bei voller oder gesperrter Speicherkarte:** Lassen sich Daten- oder Konfigurationsordner des Plugins nicht beschreiben, nennt der Healthcheck das jetzt als Warnung.
+
 ## Neu in 2.0.23
 
 - **Neu – Zustand im Healthcheck des LoxBerry:** Das Plugin meldet dem LoxBerry selbst, ob es arbeitet. Geprüft wird: ob die Symbolarchive vorhanden und lesbar sind, ob sie sich herunterladen lassen und ob zu jedem Symbol ein PNG-Bild da ist. Zu sehen ist das in LoxBerry unter *Healthcheck*.
